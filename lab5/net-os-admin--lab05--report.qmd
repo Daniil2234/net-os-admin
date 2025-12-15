@@ -1,0 +1,261 @@
+---
+## Author
+author:
+  name: Седохин Даниил Алексеевич
+  degrees: DSc
+  orcid: 0000-0002-0877-7063
+  email: 1132231845@pfur.ru
+  affiliation:
+    - name: Российский университет дружбы народов
+      country: Российская Федерация
+      postal-code: 117198
+      city: Москва
+      address: ул. Миклухо-Маклая, д. 6
+
+## Title
+title: "Отчёт по лабораторной работе 5"
+subtitle: "Расширенная настройка HTTP-сервера Apache"
+license: "CC BY"
+---
+
+# Цель работы
+
+Приобретение практических навыков по расширенному конфигурированию HTTPсервера Apache в части безопасности и возможности использования PHP.
+
+# Задание
+
+1. Сгенерируйте криптографический ключ и самоподписанный сертификат безопасности для возможности перехода веб-сервера от работы через протокол HTTP
+к работе через протокол HTTPS (см. раздел 5.4.1).
+2. Настройте веб-сервер для работы с PHP (см. раздел 5.4.2).
+3. Напишите (или скорректируйте) скрипт для Vagrant, фиксирующий действия по
+расширенной настройке HTTP-сервера во внутреннем окружении виртуальной
+машины server (см. раздел 5.4.3).
+
+# Выполнение лабораторной работы
+
+Загрузите вашу операционную систему и перейдите в рабочий каталог с проектом:
+
+cd /var/tmp/user_name/vagrant
+
+Запустите виртуальную машину server:
+
+make server-up
+
+(или, если вы работаете под ОС Windows, то vagrant up server).
+
+На виртуальной машине server войдите под вашим пользователем и откройте терминал. Перейдите в режим суперпользователя:
+
+sudo -i
+
+В каталоге /etc/ssl создайте каталог private:
+
+mkdir -p /etc/pki/tls/private
+
+ln -s /etc/pki/tls/private /etc/ssl/private
+
+cd /etc/pki/tls/private
+([рис. @fig-001]).
+
+![Создание каталога private](image/1.png){#fig-001 width=70%}
+
+Сгенерируйте ключ и сертификат, используя следующую команду:
+
+openssl req -x509 -nodes -newkey rsa:2048 -keyout www.user.net.key -out www.user.net.crt
+
+mv www.user.net.crt /etc/pki/tls/certs
+
+В этой строке:
+
+– req -x509 означает, что используется запрос подписи сертификата x509 (CSR);
+
+– параметр -nodes указывает OpenSSL, что нужно пропустить шифрование сертификата SSL с использованием парольной фразы, т.е. позволить Apache читать
+файл без какого-либо вмешательства пользователя (без ввода пароля при попытке доступа к странице, в частности);
+
+– параметр -newkey rsa: 2048 указывает, что одновременно создаются новый
+ключ и новый сертификат, причём используется 2048-битный ключ RSA;
+
+– параметр -keyout указывает, где хранить сгенерированный файл закрытого ключа при создании;
+
+– параметр -out указывает, где разместить созданный сертификат SSL.
+Далее требуется заполнить сертификат:
+
+– в строке кода страны укажите RU;
+
+– в строке названия страны укажите Russia;
+
+– в строке названия города укажите Moscow;
+
+– в строке названия организации укажите свой логин;
+
+– в строке названия подразделения укажите свой логин;
+
+– в строке названия хоста должно быть указано доменное имя вашего веб-сервера
+user.net (вместо user укажите свой логин);
+
+– в строке e-mail адреса должен быть указан user@user.net (вместо user укажите
+свой логин).
+
+Сгенерированные ключ и сертификат появятся в соответствующем каталоге
+/etc/ssl/private. Скопируйте сертификат в каталог /etc/ssl/certs (вместо user
+укажите свой логин):
+
+cp /etc/ssl/private/www.user.net.crt /etc/ssl/cert/
+([рис. @fig-002]).
+
+![Генерация ключа и копирование сертификата в каталог /etc/ssl/certs](image/2.png){#fig-002 width=70%}
+
+Для перехода веб-сервера www.user.net на функционирование через протокол
+HTTPS требуется изменить его конфигурационный файл. Перейдите в каталог
+с конфигурационными файлами:
+
+cd /etc/httpd/conf.d
+
+Откройте на редактирование файл /etc/httpd/conf.d/www.user.net.conf и замените его содержимое на следующее (вместо user укажите свой логин):
+
+<VirtualHost *:80>
+
+ServerAdmin webmaster@user.net
+
+DocumentRoot /var/www/html/www.user.net
+
+ServerName www.user.net
+
+ServerAlias www.user.net
+
+ErrorLog logs/www.user.net-error_log
+
+CustomLog logs/www.user.net-access_log common
+
+RewriteEngine on
+
+RewriteRule ^(.*)$ https://%{HTTP_HOST}$1 [R=301,L]
+
+</VirtualHost>
+
+<IfModule mod_ssl.c>
+
+<VirtualHost *:443>
+
+SSLEngine on
+
+ServerAdmin webmaster@user.net
+
+DocumentRoot /var/www/html/www.user.net
+
+ServerName www.user.net
+
+ServerAlias www.user.net
+
+ErrorLog logs/www.user.net-error_log
+
+CustomLog logs/www.user.net-access_log common
+
+SSLCertificateFile /etc/ssl/certs/www.user.net.crt
+
+SSLCertificateKeyFile /etc/ssl/private/www.user.net.key
+
+</VirtualHost>
+
+</IfModule>
+([рис. @fig-003]).
+
+![Скрипт файла conf.d](image/3.png){#fig-003 width=70%}
+
+Внесите изменения в настройки межсетевого экрана на сервере, разрешив работу
+с https:
+
+firewall-cmd --list-services
+
+firewall-cmd --get-services
+
+firewall-cmd --add-service=https
+
+firewall-cmd --add-service=https --permanent
+
+firewall-cmd --reload
+
+Перезапустите веб-сервер:
+
+systemctl restart httpd
+([рис. @fig-004]).
+
+![Внесение изменений в настройки межсетевого экрана и перезапуск веб-службы](image/4.png){#fig-004 width=70%}
+
+Установите пакеты для работы с PHP:
+
+dnf -y install php
+([рис. @fig-005]).
+
+![Установка PHP](image/5.png){#fig-005 width=70%}
+
+В каталоге /var/www/html/www.user.net (вместо user укажите свой логин) замените
+файл index.html на index.php следующего содержания:
+
+<?php
+
+phpinfo();
+
+?>
+
+Скорректируйте права доступа в каталог с веб-контентом:
+
+chown -R apache:apache /var/www
+
+Восстановите контекст безопасности в SELinux:
+
+restorecon -vR /etc
+
+restorecon -vR /var/www
+
+Перезапустите HTTP-сервер:
+
+systemctl restart httpd
+([рис. @fig-006]).
+
+![Замена файла index.html, корректировка прав доступа, восстановление контекста безопасности и перезапуск HTTP службы](image/6.png){#fig-006 width=70%}
+
+На виртуальной машине server перейдите в каталог для внесения изменений
+в настройки внутреннего окружения /vagrant/provision/server/http и в соответствующие каталоги скопируйте конфигурационные файлы:
+
+cp -R /etc/httpd/conf.d/* /vagrant/provision/server/http/etc/httpd/conf.d
+
+cp -R /var/www/html/* /vagrant/provision/server/http/var/www/html
+
+mkdir -p /vagrant/provision/server/http/etc/pki/tls/private
+
+mkdir -p /vagrant/provision/server/http/etc/pki/tls/certs
+
+cp -R /etc/pki/tls/private/www.user.net.key /vagrant/provision/server/http/etc/pki/tls/private
+
+cp -R /etc/pki/tls/certs/www.user.net.crt /vagrant/provision/server/http/etc/pki/tls/certs
+([рис. @fig-007]).
+
+![Внесение изменений в настройки внутреннего окружения виртуальной машины](image/7.png){#fig-007 width=70%}
+
+# Контрольные вопросы
+
+В чём отличие HTTP от HTTPS?
+
+HTTP (HyperText Transfer Protocol) передаёт данные в открытом виде, без шифрования. HTTPS (HTTP Secure) использует шифрование (TLS/SSL) для защиты передаваемых данных от перехвата и подмены, а также обеспечивает аутентификацию сервера через SSL-сертификаты.
+
+Каким образом обеспечивается безопасность контента веб-сервера при работе через HTTPS?
+
+Безопасность обеспечивается за счёт:
+
+а) Шифрования данных с помощью симметричных и асимметричных алгоритмов (TLS/SSL);
+
+б) Аутентификации сервера через SSL-сертификаты, выданные доверенным центром сертификации (CA);
+
+в) Целостности данных — контроль неизменности передаваемой информации с использованием HMAC;
+
+г) Защиты от атак “человек посередине” (MITM) благодаря проверке подлинности сертификата.
+
+Что такое сертификационный центр? Приведите пример.
+
+Сертификационный центр (Certificate Authority, CA) — это доверенная организация, которая выпускает цифровые SSL-сертификаты, подтверждающие подлинность владельца веб-сайта. CA проверяет данные владельца, подписывает сертификат своим закрытым ключом и обеспечивает доверие браузеров и клиентов.
+
+Примеры: Let's Encrypt, DigiCert, Comodo, GlobalSign.
+
+# Выводы
+
+Я приобрел навыки по расширенному конфигурированию HTTPсервера Apache в части безопасности и возможности использования PHP.
