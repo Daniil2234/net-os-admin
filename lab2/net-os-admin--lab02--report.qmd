@@ -1,0 +1,578 @@
+---
+## Author
+author:
+  name: Седохин Даниил Алексеевич
+  degrees: DSc
+  orcid: 0000-0002-0877-7063
+  email: 1132231845@pfur.ru
+  affiliation:
+    - name: Российский университет дружбы народов
+      country: Российская Федерация
+      postal-code: 117198
+      city: Москва
+      address: ул. Миклухо-Маклая, д. 6
+
+## Title
+title: "Отчёт по лабораторной работе 2"
+subtitle: "Настройка DNS-сервера"
+license: "CC BY"
+---
+
+# Цель работы
+
+Приобретение практических навыков по установке и конфигурированию DNS-сервера, усвоение принципов работы системы доменных имён.
+
+# Задание
+
+1. Установите на виртуальной машине server DNS-сервер bind и bind-utils (см. раздел 2.4.1).
+2. Сконфигурируйте на виртуальной машине server кэширующий DNS-сервер (см.
+раздел 2.4.2).
+3. Сконфигурируйте на виртуальной машине server первичный DNS-сервер (см. раздел 2.4.3).
+4. При помощи утилит dig и host проанализируйте работу DNS-сервера (см. раздел 2.4.4).
+5. Напишите скрипт для Vagrant, фиксирующий действия по установке и конфигурированию DNS-сервера во внутреннем окружении виртуальной машины server.
+Соответствующим образом внесите изменения в Vagrantfile (см. раздел 2.4.5).
+
+# Выполнение лабораторной работы
+
+Загрузим операционную систему и перейдем в рабочий каталог с проектом:
+
+cd /var/tmp/user_name/vagrant
+
+Запустим виртуальную машину server:
+
+vagrant up server 
+([рис. @fig-001]).
+
+![Запуск виртуальной машины сервер](image/1.png){#fig-001 width=70%}
+
+На виртуальной машине server войдем под созданным нами в предыдущей работе
+пользователем и откроем терминал. Перейдем в режим суперпользователя:
+
+sudo -i
+
+Установим bind и bind-utils:
+
+dnf -y install bind bind-utils
+([рис. @fig-002]).
+
+![Установка bind и bind-utils](image/2.png){#fig-002 width=70%}
+
+В качестве упражнения с помощью утилиты dig сделаем запрос, например, к DNSадресу www.yandex.ru:
+
+dig www.yandex.ru
+([рис. @fig-003]).
+
+![Запрос к DNS адресу www.yandex.ru](image/3.png){#fig-003 width=70%}
+
+Запустим DNS-сервер:
+
+systemctl start named
+
+Включим запуск DNS-сервера в автозапуск при загрузке системы:
+
+systemctl enable named
+([рис. @fig-004]).
+
+![Запуск DNS-сервера и включение его автозапуска](image/4.png){#fig-004 width=70%}
+
+Выведем информацию через команду:
+
+dig @127.0.0.1 www.yandex.ru
+([рис. @fig-005]).
+
+![Выполнение команды dig @127.0.0.1 www.yandex.ru](image/5.png){#fig-005 width=70%}
+
+Сделаем DNS-сервер сервером по умолчанию для хоста server и внутренней виртуальной сети. Для этого требуется изменить настройки сетевого соединения eth0
+в NetworkManager, переключив его на работу с внутренней сетью и указав для него
+в качестве DNS-сервера по умолчанию адрес 127.0.0.1:
+
+nmcli connection edit eth0
+
+remove ipv4.dns
+
+set ipv4.ignore-auto-dns yes
+
+set ipv4.dns 127.0.0.1
+
+save
+
+quit
+([рис. @fig-006]).
+
+![DNS-сервер - сервер по умолчанию для хоста server](image/6.png){#fig-006 width=70%}
+
+Сделаеме тоже самое для соединения System eth0 (если оно активно):
+
+nmcli connection edit System\ eth0
+
+remove ipv4.dns
+
+set ipv4.ignore-auto-dns yes
+
+set ipv4.dns 127.0.0.1
+
+save
+
+quit
+([рис. @fig-007]).
+
+![DNS-сервер для соединения System eh0](image/7.png){#fig-007 width=70%}
+
+Перезапустим NetworkManager:
+
+systemctl restart NetworkManager
+
+Проверим наличие изменений в файле /etc/resolv.conf.
+([рис. @fig-008]).
+
+![Перезапуск NetworkManager](image/8.png){#fig-008 width=70%}
+
+Требуется настроить направление DNS-запросов от всех узлов внутренней сети,
+включая запросы от узла server, через узел server. Для этого внесем изменения
+в файл /etc/named.conf, заменив строку
+
+listen-on port 53 { 127.0.0.1; };
+
+на
+
+listen-on port 53 { 127.0.0.1; any; };
+
+и строку
+
+allow-query { localhost; };
+
+на
+
+allow-query { localhost; 192.168.0.0/16; };
+([рис. @fig-009]).
+
+![Настройка направления DNS-запросов от всех узлов внутренней сети](image/9.png){#fig-009 width=70%}
+
+Внесем изменения в настройки межсетевого экрана узла server, разрешив работу
+с DNS:
+
+firewall-cmd --add-service=dns
+
+firewall-cmd --add-service=dns --permanent
+([рис. @fig-010]).
+
+![Внесение изменений в настройки межсетевого экрана узла server](image/10.png){#fig-010 width=70%}
+
+Убедимся, что DNS-запросы идут через узел server, который прослушивает порт
+53. Для этого на данном этапе используем команду lsof:
+
+lsof | grep UDP
+([рис. @fig-011]).
+
+![DNS-запросы идут через узел server](image/11.png){#fig-011 width=70%}
+
+В случае возникновения в сети ситуации, когда DNS-запросы от сервера фильтруются сетевым оборудованием, следует добавить перенаправление DNS-запросов
+на конкретный вышестоящий DNS-сервер. Для этого в конфигурационный файл
+named.conf в секцию options следует добавить
+forwarders { список DNS-серверов };
+forward first;
+
+Текущий список DNS-серверов можно получить, введя на локальном хосте (на котором развёртывается образ виртуальной машины) следующую команду:
+cat /etc/resolv.conf
+Например, для хостов в дисплейном классе мы получим следующие данные для
+конфигурационного файла named.conf виртуальной машины server:
+
+forwarders { 10.128.0.240; 80.250.174.240; };
+
+forward first;
+
+Кроме того, возможно вышестоящий DNS-сервер может не поддерживать технологию DNSSEC, тогда следует в конфигурационном файле named.conf указать следующие
+настройки:
+
+dnssec-enable no;
+
+dnssec-validation no;
+([рис. @fig-012]).
+
+![Конфигурирование кэширующего DNS-сервера при наличии фильтрации запросов маршрутизаторами](image/12.png){#fig-012 width=70%}
+
+Скопируем шаблон описания DNS-зон named.rfc1912.zones из каталога /etc в каталог /etc/named и переименуем его в user.net (вместо user укажите свой логин):
+
+cp /etc/named.rfc1912.zones /etc/named/
+
+cd /etc/named
+
+mv /etc/named/named.rfc1912.zones /etc/named/dasedokhin.net
+([рис. @fig-013]).
+
+![Копирование шаблона описания DNS-зон](image/13.png){#fig-013 width=70%}
+
+Включим файл описания зоны /etc/named/user.net в конфигурационном файле
+DNS /etc/named.conf, добавив в нём в конце строку:
+
+include "/etc/named/dasedokhin.net";
+
+([рис. @fig-014]).
+
+![Редактирование файла /etc/named.conf](image/14.png){#fig-014 width=70%}
+
+Откроем файл /etc/named/user.net на редактирование и вместо зоны
+
+zone "localhost.localdomain" IN {
+
+type master;
+
+file "named.localhost";
+
+allow-update { none; };
+
+};
+
+пропишем свою прямую зону:
+
+zone "user.net" IN {
+
+type master;
+
+file "master/fz/user.net";
+
+allow-update { none; };
+
+};
+
+Далее, вместо зоны
+
+zone "1.0.0.127.in-addr.arpa" IN {
+
+type master;
+
+file "named.loopback";
+
+allow-update { none; };
+
+};
+
+пропишем свою обратную зону:
+
+zone "1.168.192.in-addr.arpa" IN {
+
+type master;
+
+file "master/rz/192.168.1";
+
+allow-update { none; };
+
+};
+([рис. @fig-015]).
+
+![Редактирование файла /etc/named/dasedokhin.net](image/15.png){#fig-015 width=70%}
+
+В каталоге /var/named создадим подкаталоги master/fz и master/rz, в которых будут
+располагаться файлы прямой и обратной зоны соответственно:
+
+cd /var/named
+
+mkdir -p /var/named/master/fz
+
+mkdir -p /var/named/master/rz
+([рис. @fig-016]).
+
+![Создание подкаталогов для файлов прямой и обратной зоны](image/16.png){#fig-016 width=70%}
+
+Скопируем шаблон прямой DNS-зоны named.localhost из каталога
+/var/named в каталог /var/named/master/fz и переименуем его в dasedokhin.net:
+
+cp /var/named/named.localhost /var/named/master/fz/
+
+cd /var/named/master/fz/
+
+mv named.localhost dasedokhin.net
+([рис. @fig-017]).
+
+![Копирование шаблона прямой DNS-зоны](image/17.png){#fig-017 width=70%}
+
+Изменим файл /var/named/master/fz/dasedokhin.net, указав необходимые DNS-записи
+для прямой зоны. В этом файле DNS-имя сервера @ rname.invalid. должно быть
+заменено на @ server.dasedokhin.net.; формат серийного номера ГГГГММДДВВ (ГГГГ — год, ММ — месяц, ДД — день, ВВ — номер
+ревизии) [1]; адрес в A-записи должен быть заменён с 127.0.0.1 на 192.168.1.1; в директиве $ORIGIN должно быть задано текущее имя домена user.net. (вместо user
+должен быть указан ваш логин), а затем указаны имена и адреса серверов в этом домене в виде A-записей DNS (на данном этапе должен быть прописан сервер с именем
+ns и адресом 192.168.1.1). При этом внимательно отнеситесь к синтаксису в этом
+файле, а именно к пробелам и табуляции. В результате должен получиться файл
+следующего содержания:
+([рис. @fig-018]).
+
+![Редактирование файла /var/named/master/fz/dasedokhin.net](image/18.png){#fig-018 width=70%}
+
+Скопируем шаблон обратной DNS-зоны named.loopback из каталога
+/var/named в каталог /var/named/master/rz и переименуем его в 192.168.1:
+
+cp /var/named/named.loopback /var/named/master/rz/
+
+cd /var/named/master/rz/
+
+mv named.loopback 192.168.1
+([рис. @fig-019]).
+
+![Копирование шаблона обратной DNS-зоны](image/19.png){#fig-019 width=70%}
+
+Изменим файл /var/named/master/rz/192.168.1, указав необходимые DNS-записи
+для обратной зоны. В этом файле DNS-имя сервера @ rname.invalid. должно
+быть заменено на @ server.dasedokhin.net.; формат серийного номера ГГГГММДДВВ (ГГГГ — год, ММ — месяц, ДД —
+день, ВВ — номер ревизии); адрес в A-записи должен быть заменён с 127.0.0.1 на
+192.168.1.1; в директиве $ORIGIN должно быть задано название обратной зоны в виде 1.168.192.in-addr.arpa., затем заданы PTR-записи (на данном этапе должна
+быть задана PTR запись, ставящая в соответствие адресу 192.168.1.1 DNS-адрес
+ns.user.net). В результате должен получиться файл следующего содержания:
+([рис. @fig-020]).
+
+![Редактирование файла /var/named/master/rz/192.168.1](image/20.png){#fig-020 width=70%}
+
+Далее требуется исправить права доступа к файлам в каталогах /etc/named
+и /var/named, чтобы демон named мог с ними работать:
+
+chown -R named:named /etc/named
+
+chown -R named:named /var/named
+([рис. @fig-021]).
+
+![Редактирование прав доступа к файлам в каталогах /etc/named и /var/named](image/21.png){#fig-021 width=70%}
+
+В системах с запущенным SELinux все процессы и файлы имеют специальные метки
+безопасности (так называемый «контекст безопасности»), используемые системой
+для принятия решений по доступу к этим процессам и файлам. После изменения
+доступа к конфигурационным файлам named требуется корректно восстановить их
+метки в SELinux:
+
+restorecon -vR /etc
+
+restorecon -vR /var/named
+([рис. @fig-022]).
+
+![Восстановление меток в SELinux](image/22.png){#fig-022 width=70%}
+
+В дополнительном терминале запустим в режиме реального времени расширенный лог системных сообщений, чтобы проверить корректность работы системы:
+
+journalctl -x -f
+
+и в первом терминале перезапустим DNS-сервер:
+
+systemctl restart named
+([рис. @fig-023]).
+
+![Запуск лога системных сообщений и перезапуск DNS-сервера](image/23.png){#fig-023 width=70%}
+
+При помощи утилиты dig получим описание DNS-зоны с сервера ns.dasedokhin.net:
+
+dig ns.dasedokhin.net
+([рис. @fig-024]).
+
+![Получение описание DNS-зоны с сервера](image/24.png){#fig-024 width=70%}
+
+При помощи утилиты host проанализируем корректность работы DNS-сервера:
+
+host -l dasedokhin.net
+
+host -a dasedokhin.net
+
+host -t A dasedokhin.net
+
+host -t PTR 192.168.1.1
+([рис. @fig-025]).
+
+![Анализ корректности работы DNS-сервера с помощью утилиты host](image/25.png){#fig-025 width=70%}
+
+На виртуальной машине server перейдем в каталог для внесения изменений
+в настройки внутреннего окружения /vagrant/provision/server/, создадим в нём
+каталог dns, в который поместим в соответствующие каталоги конфигурационные
+файлы DNS:
+
+cd /vagrant
+
+mkdir -p /vagrant/provision/server/dns/etc/named
+
+mkdir -p /vagrant/provision/server/dns/var/named/master/
+
+cp -R /etc/named.conf /vagrant/provision/server/dns/etc/
+
+cp -R /etc/named/* /vagrant/provision/server/dns/etc/named/
+
+cp -R /var/named/master/* /vagrant/provision/server/dns/var/named/master/
+([рис. @fig-026]).
+
+![Внесение изменений в настройки внутреннего окружения виртуальной машины](image/26.png){#fig-026 width=70%}
+
+В каталоге /vagrant/provision/server создадим исполняемый файл dns.sh:
+
+touch dns.sh
+
+chmod +x dns.sh
+([рис. @fig-027]).
+
+![Создание файла dns.sh](image/27.png){#fig-027 width=70%}
+
+Открыв его на редактирование, пропишем в нём следующий скрипт:
+
+#!/bin/bash
+
+echo "Provisioning script $0"
+
+echo "Install needed packages"
+
+dnf -y install bind bind-utils
+
+echo "Copy configuration files"
+
+cp -R /vagrant/provision/server/dns/etc/* /etc
+
+cp -R /vagrant/provision/server/dns/var/named/* /var/named
+
+chown -R named:named /etc/named
+
+chown -R named:named /var/named
+
+restorecon -vR /etc
+
+restorecon -vR /var/named
+
+echo "Configure firewall"
+
+firewall-cmd --add-service=dns
+
+firewall-cmd --add-service=dns --permanent
+
+echo "Tuning SELinux"
+
+setsebool named_write_master_zones 1
+
+setsebool -P named_write_master_zones 1
+
+echo "Change dns server address"
+
+nmcli connection edit "System eth0" <<EOF
+
+remove ipv4.dns
+
+set ipv4.ignore-auto-dns yes
+
+set ipv4.dns 127.0.0.1
+
+save
+
+quit
+
+EOF
+
+systemctl restart NetworkManager
+
+echo "Start named service"
+
+systemctl enable named
+
+systemctl start named
+([рис. @fig-028]).
+
+![Скрипт файла dns.sh](image/28.png){#fig-028 width=70%}
+
+Для отработки созданного скрипта во время загрузки виртуальной машины server
+в конфигурационном файле Vagrantfile необходимо добавить в разделе конфигурации для сервера:
+
+server.vm.provision "server dns",
+
+type: "shell",
+
+preserve_order: true,
+
+path: "provision/server/dns.sh"
+([рис. @fig-029]).
+
+![Скрипт файла Vagrantfile](image/29.png){#fig-029 width=70%}
+
+# Контрольные вопросы
+
+1. Что такое DNS? - Domain Name System - распределенная система преобразования доменных имен в IP-адреса и наоборот.
+
+2. Каково назначение кэширующего DNS-сервера? - Ускорение обработки DNS-запросов путем хранения результатов предыдущих запросов, уменьшение нагрузки на корневые серверы и внешние DNS.
+
+3. Чем отличается прямая DNS-зона от обратной? - Прямая зона преобразует доменные имена в IP-адреса (A-записи), обратная зона преобразует IP-адреса в доменные имена (PTR-записи).
+
+4. В каких каталогах и файлах располагаются настройки DNS-сервера? Кратко охарактеризуйте, за что они отвечают.
+
+/etc/named.conf - основная конфигурация BIND
+
+/var/named/ - директория зонных файлов
+
+/etc/resolv.conf - настройки DNS-клиента
+
+/var/named/named.ca - корневые DNS-серверы
+
+5. Что указывается в файле resolv.conf? - DNS-серверы для разрешения имен, домен поиска по умолчанию, параметры времени ожидания и попыток.
+
+6. Какие типы записи описания ресурсов есть в DNS и для чего они используются?
+
+A - IPv4 адрес
+
+AAAA - IPv6 адрес
+
+NS - authoritative name server
+
+MX - mail exchange
+
+CNAME - каноническое имя (алиас)
+
+PTR - указатель (обратная запись)
+
+SOA - начало зоны авторитета
+
+TXT - текстовые записи
+
+7. Для чего используется домен in-addr.arpa? - Для организации обратного DNS-просмотра (reverse DNS lookup) IPv4 адресов.
+
+8. Для чего нужен демон named? - Это основной демон DNS-сервера BIND (Berkeley Internet Name Domain), который обрабатывает DNS-запросы.
+
+9. В чём заключаются основные функции slave-сервера и master-сервера? - Master-сервер хранит оригинальные зонные файлы и авторитативен для зоны. Slave-сервер получает копии зон с master-сервера и обслуживает запросы для повышения отказоустойчивости.
+
+10. Какие параметры отвечают за время обновления зоны?
+
+refresh - время между проверками обновлений
+
+retry - время между повторными попытками при ошибке
+
+expire - время до истечения срока действия зоны
+
+minimum - минимальное TTL
+
+11. Как обеспечить защиту зоны от скачивания и просмотра? - Использовать ACL (Access Control Lists), настроить TSIG-ключи для трансферов, запретить рекурсивные запросы, использовать views.
+
+12. Какая запись RR применяется при создании почтовых серверов? - MX-запись (Mail Exchange) указывает на почтовые серверы для домена.
+
+13. Как протестировать работу сервера доменных имён? - Командами dig, nslookup, host, named-checkconf, named-checkzone.
+
+14. Как запустить, перезапустить или остановить какую-либо службу в системе? - Командами systemctl start имя_службы, systemctl restart имя_службы, systemctl stop имя_службы.
+
+15. Как посмотреть отладочную информацию при запуске какого-либо сервиса или службы? - systemctl status имя_службы, journalctl -u имя_службы, journalctl -xe.
+
+16. Где храниться отладочная информация по работе системы и служб? Как её посмотреть? - В журналах systemd: /var/log/messages, /var/log/syslog. Просмотр: journalctl, tail -f /var/log/messages.
+
+17. Как посмотреть, какие файлы использует в своей работе тот или иной процесс? Приведите несколько примеров. - lsof -p PID, ls -la /proc/PID/fd/, fuser -v имя_файла.
+
+18. Приведите несколько примеров по изменению сетевого соединения при помощи командного интерфейса nmcli.
+
+nmcli connection show - показать соединения
+
+nmcli connection up имя - активировать соединение
+
+nmcli connection down имя - деактивировать соединение
+
+nmcli connection modify имя ipv4.addresses 192.168.1.10/24 - изменить IP
+
+19. Что такое SELinux? - Security-Enhanced Linux - система принудительного контроля доступа, обеспечивающая дополнительную безопасность через политики.
+
+20. Что такое контекст (метка) SELinux? - Атрибут безопасности, присваиваемый процессам, файлам и портам, определяющий их домен/тип для контроля доступа.
+
+21. Как восстановить контекст SELinux после внесения изменений в конфигурационные файлы? - restorecon -R /путь/к/директории, restorecon -v /путь/к/файлу.
+
+22. Как создать разрешающие правила политики SELinux из файлов журналов, содержащих сообщения о запрете операций? - audit2allow -a для просмотра, audit2allow -a -M модуль для создания модуля.
+
+23. Что такое булевый переключатель в SELinux? - Переменная, которая временно изменяет поведение политики SELinux без перекомпиляции всей политики.
+
+24. Как посмотреть список переключателей SELinux и их состояние? - getsebool -a, sestatus -b.
+
+25. Как изменить значение переключателя SELinux? - setsebool имя_переключателя on|off, для постоянного изменения: setsebool -P имя_переключателя on|off.
+
+# Выводы
+
+Я приобрел навыки по установке и конфигурированию DNSсервера, усвоение принципов работы системы доменных имён.
