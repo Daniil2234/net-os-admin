@@ -1,0 +1,548 @@
+---
+## Author
+author:
+  name: Седохин Даниил Алексеевич
+  degrees: DSc
+  orcid: 0000-0002-0877-7063
+  email: 1132231845@pfur.ru
+  affiliation:
+    - name: Российский университет дружбы народов
+      country: Российская Федерация
+      postal-code: 117198
+      city: Москва
+      address: ул. Миклухо-Маклая, д. 6
+
+## Title
+title: "Отчёт по лабораторной работе 3"
+subtitle: "Настройка DHCP-сервера"
+license: "CC BY"
+---
+
+# Цель работы
+
+Приобретение практических навыков по установке и конфигурированию DHCPсервера.
+
+# Задание
+
+1. Установите на виртуальной машине server DHCP-сервер (см. раздел 3.4.1).
+2. Настройте виртуальную машину server в качестве DHCP-сервера для виртуальной
+внутренней сети (см. раздел 3.4.2).
+3. Проверьте корректность работы DHCP-сервера в виртуальной внутренней сети
+путём запуска виртуальной машины client и применения соответствующих утилит
+диагностики (см. раздел 3.4.3).
+4. Настройте обновление DNS-зоны при появлении в виртуальной внутренней сети
+новых узлов (см. раздел 3.4.4).
+5. Проверьте корректность работы DHCP-сервера и обновления DNS-зоны в виртуальной внутренней сети путём запуска виртуальной машины client и применения
+соответствующих утилит диагностики (см. раздел 3.4.5).
+6. Напишите скрипт для Vagrant, фиксирующий действия по установке и настройке
+DHCP-сервера во внутреннем окружении виртуальной машины server. Соответствующим образом внести изменения в Vagrantfile (см. раздел 3.4.6).
+
+# Выполнение лабораторной работы
+
+Загрузим перационную систему и перейдем в рабочий каталог с проектом:
+
+cd /var/tmp/user_name/vagrant
+
+Запустим виртуальную машину server:
+
+vagrant up server
+([рис. @fig-001]).
+
+![Запуск виртуальной машины сервер](image/1.png){#fig-001 width=70%}
+
+На виртуальной машине server войдем под пользователем и откроем терминал. Перейдем в режим суперпользователя:
+
+sudo -i
+
+Установим dhcp:
+
+dnf -y install kea
+([рис. @fig-002]).
+
+![Установка dhcp](image/2.png){#fig-002 width=70%}
+
+Сохраним на всякий случай конфигурационный файл:
+
+cp /etc/kea/kea-dhcp4.conf /etc/kea/kea-dhcp4.conf__$(date -I)
+([рис. @fig-003]).
+
+![Сохранение конфигурационного файла kea-dhcp4.conf](image/3.png){#fig-003 width=70%}
+
+Откроем файл /etc/kea/kea-dhcp4.conf на редактирование. В этом файле:
+– заменим шаблон для domain-name
+
+{
+
+"code": 15,
+
+"data": "example.org"
+
+},
+
+{
+
+"name": "domain-search",
+
+"data": "srv.world"
+
+},
+
+на описание
+
+{
+
+"code": 15,
+
+"data": "user.net"
+
+},
+
+{
+
+"name": "domain-search",
+
+"data": "user.net"
+
+},
+
+([рис. @fig-004]).
+
+![Замена шаблона для domain-name](image/4.png){#fig-004 width=70%}
+
+также заменим еще один блок:
+
+{
+
+"name": "domain-name-servers",
+
+"data": "192.0.2.1, 192.0.2.2"
+
+},
+
+на блок
+
+{
+
+"name": "domain-name-servers",
+
+"data": "192.168.1.1"
+
+},
+([рис. @fig-005]).
+
+![Замена блока](image/5.png){#fig-005 width=70%}
+
+На базе одного из приведённых в файле примеров конфигурирования подсети
+зададим собственную конфигурацию dhcp-сети, задав адрес подсети, диапазон
+адресов для распределения клиентам, адрес маршрутизатора и broadcast-адрес:
+
+"subnet4": [
+
+{
+
+"id": 1,
+
+// specify subnet that DHCP is used
+
+"subnet": "192.168.1.0/24",
+
+// specify the range of IP addresses to be leased
+
+"pools": [ { "pool": "192.168.1.30 - 192.168.1.199" } ],
+
+"option-data": [
+
+{
+
+// specify your gateway
+
+"name": "routers",
+
+"data": "192.168.1.1"
+
+}
+
+]
+
+}
+
+],
+([рис. @fig-006]).
+
+![Задаем собственную конфигурацию dhcp-сети, задаем адрес подсети, маршрутизатора и диапазон адресов](image/6.png){#fig-006 width=70%}
+
+Настроим привязку dhcpd к интерфейсу eth1 виртуальной машины server:
+
+"interfaces-config": {
+
+"interfaces": [ "eth1" ]
+
+},
+([рис. @fig-007]).
+
+![Настройка привязки dhcp к интерфейсу eth1](image/7.png){#fig-007 width=70%}
+
+Проверим правильность конфигурационного файла:
+
+kea-dhcp4 -t /etc/kea/kea-dhcp4.conf
+([рис. @fig-008]).
+
+![Проверка правильности конфигурационного файла](image/8.png){#fig-008 width=70%}
+
+Перезагрузиv конфигурацию dhcpd и разрешите загрузку DHCP-сервера при запуске виртуальной машины server:
+
+systemctl --system daemon-reload
+
+systemctl enable kea-dhcp4.service
+([рис. @fig-009]).
+
+![Перезагрузка конфигурации dhcpd и разрешение загрузки DHCP-сервера при заапуске машины](image/9.png){#fig-009 width=70%}
+
+Добавим запись для DHCP-сервера в конце файла прямой DNS-зоны
+
+/var/named/master/fz/user.net:
+
+dhcp A 192.168.1.1
+([рис. @fig-010]).
+
+![Добавление записи для DHCP-сервера в файле прямой DNS-зоны](image/10.png){#fig-010 width=70%}
+
+И в конце файла обратной зоны /var/named/master/rz/192.168.1:
+
+1 PTR dhcp.user.net.
+([рис. @fig-011]).
+
+![Добавление записи для DHCP-сервера в файле обратной DNS-зоны](image/11.png){#fig-011 width=70%}
+
+Перезапустим named:
+
+systemctl restart named
+
+Проверим, что можно обратиться к DHCP-серверу по имени:
+
+ping dhcp.user.net
+([рис. @fig-012]).
+
+![Перезапуск named, проверка обращения к DHCP-серверу по имени](image/12.png){#fig-012 width=70%}
+
+Внесем изменения в настройки межсетевого экрана узла server, разрешив работу
+с DHCP:
+
+firewall-cmd --list-services
+
+firewall-cmd --get-services
+
+firewall-cmd --add-service=dhcp
+
+firewall-cmd --add-service=dhcp --permanent
+([рис. @fig-013]).
+
+![Внесение изменений в настройки межсетевого экрана](image/13.png){#fig-013 width=70%}
+
+Восстановим контекст безопасности в SELinux:
+
+restorecon -vR /etc
+
+restorecon -vR /var/named
+
+restorecon -vR /var/lib/kea/
+([рис. @fig-014]).
+
+![Восстановление контекста безопасности в SELinux](image/14.png){#fig-014 width=70%}
+
+В дополнительном терминале запустим мониторинг происходящих в системе процессов в реальном времени:
+
+tail -f /var/log/messages
+
+В основном рабочем терминале запустим DHCP-сервер:
+
+systemctl start kea-dhcp4.service
+([рис. @fig-015]).
+
+![Запуск мониторинга происходящих в системе процессов и запуск DHCP-сервера](image/15.png){#fig-015 width=70%}
+
+Перед запуском виртуальной машины client в каталоге с проектом в 
+операционной системе в подкаталоге vagrant/provision/client создадим файл 01-
+routing.sh:
+
+cd /var/tmp/user_name/vagrant/provision/client
+
+touch 01-routing.sh
+
+chmod +x 01-routing.sh
+
+Открыв его на редактирование, пропишем в нём следующий скрипт:
+
+#!/bin/bash
+
+echo "Provisioning script $0"
+
+nmcli connection modify "eth1" ipv4.gateway "192.168.1.1"
+
+nmcli connection up "eth1"
+
+nmcli connection modify eth0 ipv4.never-default true
+
+nmcli connection modify eth0 ipv6.never-default true
+
+nmcli connection down eth0
+
+nmcli connection up eth0
+
+# systemctl restart NetworkManager
+
+Этот скрипт изменяет настройки NetworkManager так, чтобы весь трафик на виртуальной машине client шёл по умолчанию через интерфейс eth1.
+([рис. @fig-016]).
+
+![Скрипт в файле 01-routing.sh](image/16.png){#fig-016 width=70%}
+
+В Vagrantfile подключим этот скрипт в разделе конфигурации для клиента:
+
+client.vm.provision "client routing",
+
+type: "shell",
+
+preserve_order: true,
+
+run: "always",
+
+path: "provision/client/01-routing.sh"
+([рис. @fig-017]).
+
+![Скрипт в файле Vagrantfile](image/17.png){#fig-017 width=70%}
+
+После этого запустим виртуальную машину клиент
+([рис. @fig-018]).
+
+![Запуск виртуальной машины client](image/18.png){#fig-018 width=70%}
+
+Войдем в систему виртуальной машины client под нашим пользователем и откроем терминал. В терминале введем
+
+ifconfig
+
+На экран будет выведена информация об имеющихся интерфейсах. 
+([рис. @fig-019]).
+
+![Вывод информации об имеющихся интерфейсах](image/19.png){#fig-019 width=70%}
+
+На машине server посмотрим список выданных адресов:
+
+cat /var/lib/kea/kea-leases4.csv
+([рис. @fig-020]).
+
+![Просмотр списка выданных адресов](image/20.png){#fig-020 width=70%}
+
+Создадим ключ на сервере с Bind9 (на виртуальной машине server):
+
+mkdir -p /etc/named/keys
+
+tsig-keygen -a HMAC-SHA512 DHCP_UPDATER > /etc/named/keys/dhcp_updater.key
+([рис. @fig-021]).
+
+![Создание ключа на сервере с Bind9](image/21.png){#fig-021 width=70%}
+
+Файл /etc/named/keys/dhcp_updater.key будет иметь следующий вид:
+
+key "DHCP_UPDATER" {
+
+algorithm hmac-sha512;
+
+secret "psFFSGdUIwK36l1G82LOw15PuIH4W5uB8h/cw7F0XDsjniBbwm/59tM+V3ydcCs15VLpe2pxlUlggWi};
+([рис. @fig-022]).
+
+![Редактирование файла dhcp_updater.key](image/22.png){#fig-022 width=70%}
+
+Поправим права доступа:
+
+chown -R named:named /etc/named/keys
+
+Подключим ключ в файле /etc/named.conf:
+
+include "/etc/named/keys/dhcp_updater.key";
+([рис. @fig-023]).
+
+![Правка прав доступа и подключение ключа в файле named.conf](image/23.png){#fig-023 width=70%}
+
+На виртуальной машине server под пользователем с правами суперпользователя отредактируем файл /etc/named/user.net 
+разрешив обновление зоны:
+
+zone "user.net" IN {
+
+type master;
+
+file "master/fz/user.net";
+
+update-policy {
+
+grant DHCP_UPDATER wildcard *.user.net A DHCID;
+
+};
+
+};
+
+zone "1.168.192.in-addr.arpa" IN {
+
+type master;
+
+file "master/rz/192.168.1";
+
+update-policy {
+
+grant DHCP_UPDATER wildcard *.1.168.192.in-addr.arpa PTR DHCID;
+
+};
+
+};
+([рис. @fig-024]).
+
+![Редактирование файла dasedokhin.net, разрешение обновления зоны](image/24.png){#fig-024 width=70%}
+
+Сделаем проверку конфигурационного файла:
+
+named-checkconf
+
+Перезапустим DNS-сервер:
+
+systemctl restart named
+
+Сформируем ключ для Kea. Файл ключа назовём /etc/kea/tsig-keys.json:
+
+touch /etc/kea/tsig-keys.json
+([рис. @fig-025]).
+
+![Проверка конфигурационного файла, перезапуск DNS-сервера, формирование ключа для Kea](image/25.png){#fig-025 width=70%}
+
+Перенесём ключ на сервер Kea DHCP и перепишем его в формате json:
+
+"tsig-keys": [
+
+{
+
+"name": "DHCP_UPDATER",
+
+"algorithm": "hmac-sha512",
+
+"secret": "psFFSGdUIwK36l1G82LOw15PuIH4W5uB8h/cw7F0XDsjniBbwm/59tM+V3ydcCs15VLpe2pxlUlg}
+
+],
+([рис. @fig-026]).
+
+![Перенос ключа на сервер Kea DHCP и перенос его в формат json](image/26.png){#fig-026 width=70%}
+
+Проверим файл на наличие возможных синтаксических ошибок:
+
+kea-dhcp-ddns -t /etc/kea/kea-dhcp-ddns.conf
+([рис. @fig-027]).
+
+![Проверка файла kea-dhcp-ddns.conf на синтаксические ошибки](image/27.png){#fig-027 width=70%}
+
+Запустим службу ddns:
+
+systemctl enable --now kea-dhcp-ddns.service
+
+Проверим статус работы службы:
+
+systemctl status kea-dhcp-ddns.service
+([рис. @fig-028]).
+
+![Запуск службы ddns и проверка ее статус работы](image/28.png){#fig-028 width=70%}
+
+На виртуальной машине server перейдем в каталог для внесения изменений
+в настройки внутреннего окружения /vagrant/provision/server/, создадим в нём
+каталог dhcp, в который поместим в соответствующие подкаталоги конфигурационные файлы DHCP:
+
+cd /vagrant/provision/server
+
+mkdir -p /vagrant/provision/server/dhcp/etc/kea
+
+cp -R /etc/kea/* /vagrant/provision/server/dhcp/etc/kea/
+
+Заменим конфигурационные файлы DNS-сервера:
+
+cd /vagrant/provision/server/dns/
+
+cp -R /var/named/* /vagrant/provision/server/dns/var/named/
+
+cp -R /etc/named/* /vagrant/provision/server/dns/etc/named/
+
+В каталоге /vagrant/provision/server создадим исполняемый файл dhcp.sh:
+
+cd /vagrant/provision/server
+
+touch dhcp.sh
+
+chmod +x dhcp.sh
+([рис. @fig-029]).
+
+![Внесение изменений в настройки внутреннего окружения виртуальной машины server](image/29.png){#fig-029 width=70%}
+
+Скрипт файла dhcp.sh
+([рис. @fig-030]).
+
+![Скрипт файла dhcp.sh](image/30.png){#fig-030 width=70%}
+
+Для отработки созданного скрипта во время загрузки виртуальной машины server
+в конфигурационном файле Vagrantfile необходимо добавить в разделе конфигурации для сервера:
+
+server.vm.provision "server dhcp",
+
+type: "shell",
+
+preserve_order: true,
+
+path: "provision/server/dhcp.sh"
+([рис. @fig-031]).
+
+![Добавление скрипта в раздел конфигураций сервера в файле Vagrantfile](image/31.png){#fig-031 width=70%}
+
+# Контрольные вопросы
+
+1 (В каких файлах хранятся настройки сетевых подключений?) - Настройки сетевых подключений в Linux обычно хранятся в директории /etc/sysconfig/network-scripts/ (для дистрибутивов, основанных на RHEL/CentOS/Fedora) в файлах вида ifcfg-<имя_интерфейса>. В дистрибутивах, использующих systemd-networkd, настройки могут находиться в /etc/systemd/network/. В Debian/Ubuntu часто используется файл /etc/network/interfaces.
+
+2 (За что отвечает протокол DHCP?) - Протокол DHCP (Dynamic Host Configuration Protocol) отвечает за автоматическое назначение IP-адресов и других параметров сети (таких как маска подсети, шлюз по умолчанию, адреса DNS-серверов) клиентским устройствам.
+
+3 (Поясните принцип работы протокола DHCP. Какими сообщениями обмениваются клиент и сервер, используя протокол DHCP?) - Принцип работы DHCP (DORA):
+
+* DHCP Discover: Клиент отправляет широковещательное сообщение для поиска доступных DHCP-серверов.
+
+* DHCP Offer: Сервер отвечает предложением (offer) с подходящим IP-адресом и параметрами.
+
+* DHCP Request: Клиент принимает предложение и отправляет запрос на использование именно этого адреса.
+
+* DHCP Acknowledgement (Ack): Сервер подтверждает запрос, фиксируя выделение адреса, и отправляет клиенту окончательные параметры аренды.
+
+* При обновлении аренды используется DHCP Request (unicast) и DHCP Ack.
+
+4 (В каких файлах обычно находятся настройки DHCP-сервера? За что отвечает каждый из файлов?) - В ОС Linux для сервера ISC DHCP:
+
+* Основной файл конфигурации: /etc/dhcp/dhcpd.conf - содержит все настройки сервера: диапазоны адресов (пулы), параметры сети, статические привязки и т.д.
+
+* Файл арендованных адресов: /var/lib/dhcp/dhcpd.leases - автоматически ведется сервером и хранит информацию о текущих арендах адресов клиентами (IP, MAC, время аренды).
+
+5 (Что такое DDNS? Для чего применяется DDNS?) - DDNS (Dynamic DNS) - это технология, позволяющая автоматически обновлять записи DNS-сервера при изменении IP-адреса устройства. Она применяется для доступа к устройствам (серверам, камерам, домашним ПК), у которых IP-адрес меняется динамически, используя постоянное доменное имя.
+
+6 (Какую информацию можно получить, используя утилиту ifconfig? Приведите примеры с использованием различных опций.) - Утилита ifconfig (устаревшая, чаще используется ip) показывает и настраивает параметры сетевых интерфейсов.
+
+* ifconfig (без опций): выводит информацию о всех активных интерфейсах (IP-адрес, маска, MAC-адрес, статистика приема/передачи).
+
+* ifconfig eth0: показывает информацию только об интерфейсе eth0.
+
+* ifconfig eth0 192.168.1.10 netmask 255.255.255.0: назначает интерфейсу eth0 указанный IP-адрес и маску.
+
+* ifconfig eth0 up / ifconfig eth0 down: включает или выключает интерфейс eth0.
+
+7 (Какую информацию можно получить, используя утилиту ping? Приведите примеры с использованием различных опций.) - Утилита ping проверяет доступность сетевого узла и измеряет время прохождения пакетов.
+
+* ping ya.ru: непрерывная отправка пакетов на указанный хост до прерывания (Ctrl+C). Показывает время ответа и статистику потерь.
+
+* ping -c 4 8.8.8.8: отправляет ровно 4 пакета и выводит результат.
+
+* ping -i 2 example.com: отправляет пакеты с интервалом 2 секунды (по умолчанию 1 сек).
+
+* ping -s 1000 site.com: отправляет пакеты размером 1000 байт.
+
+* ping -W 3 site.com: устанавливает время ожидания ответа 3 секунды.
+
+# Выводы
+
+Я приобрел навыки по установке и конфигурированию DHCPсервера.
