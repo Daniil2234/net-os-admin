@@ -1,0 +1,398 @@
+---
+## Author
+author:
+  name: Седохин Даниил Алексеевич
+  degrees: DSc
+  orcid: 0000-0002-0877-7063
+  email: 1132231845@pfur.ru
+  affiliation:
+    - name: Российский университет дружбы народов
+      country: Российская Федерация
+      postal-code: 117198
+      city: Москва
+      address: ул. Миклухо-Маклая, д. 6
+
+## Title
+title: "Отчёт по лабораторной работе 16"
+subtitle: " Базовая защита от атак типа «brute force»"
+license: "CC BY"
+---
+
+# Цель работы
+
+Получить навыки работы с программным средством Fail2ban для обеспечения базовой защиты от атак типа «brute force».
+
+# Задание
+
+1. Установите и настройте Fail2ban для отслеживания работы установленных на сервере служб (см. раздел 16.4.1).
+2. Проверьте работу Fail2ban посредством попыток несанкционированного доступа
+с клиента на сервер через SSH (см. раздел 16.4.2).
+3. Напишите скрипт для Vagrant, фиксирующий действия по установке и настройке
+Fail2ban (см. раздел 16.4.3).
+
+# Выполнение лабораторной работы
+
+На сервере установим fail2ban:
+
+dnf -y install fail2ban
+
+([рис. @fig-001]).
+
+![Установка fail2ban](image/1.png){#fig-001 width=70%}
+
+Запустим сервер fail2ban:
+
+systemctl start fail2ban
+
+systemctl enable fail2ban
+([рис. @fig-002]).
+
+![Запуск сервера fail2ban](image/2.png){#fig-002 width=70%}
+
+В дополнительном терминале запустим просмотр журнала событий fail2ban:
+
+tail -f /var/log/fail2ban.log
+([рис. @fig-003]).
+
+
+![Запуск просмотра журнала событий fail2ban](image/3.png){#fig-003 width=70%}
+
+Создадим файл с локальной конфигурацией fail2ban:
+
+touch /etc/fail2ban/jail.d/customisation.local
+([рис. @fig-004]).
+
+![Создание файла с локальной конфигурацией fail2ban](image/4.png){#fig-004 width=70%}
+
+В файле /etc/fail2ban/jail.d/customisation.local:
+
+(a) зададим время блокирования на 1 час (время задаётся в секундах):
+
+[DEFAULT]
+
+bantime = 3600
+
+(b) включим защиту SSH:
+
+#
+
+# SSH servers
+
+#
+
+[sshd]
+
+port = ssh,2022
+
+enabled = true
+
+[sshd-ddos]
+
+filter = sshd
+
+enabled = true
+
+[selinux-ssh]
+
+enabled = true
+([рис. @fig-005]).
+
+![Задаем время блокировки и включение защиты SSH](image/5.png){#fig-005 width=70%}
+
+Перезапустим fail2ban
+
+systemctl restart fail2ban
+
+Посмотрим журнал событий:
+
+tail -f /var/log/fail2ban.log
+([рис. @fig-006]).
+
+![Просмотр журнала событий](image/6.png){#fig-006 width=70%}
+
+В файле /etc/fail2ban/jail.d/customisation.local включим защиту HTTP:
+
+#
+
+# HTTP servers
+
+#
+
+[apache-auth]
+
+enabled = true
+
+[apache-badbots]
+
+enabled = true
+
+[apache-noscript]
+
+enabled = true
+
+[apache-overflows]
+
+enabled = true
+
+[apache-nohome]
+
+enabled = true
+
+[apache-botsearch]
+
+enabled = true
+
+[apache-fakegooglebot]
+
+enabled = true
+
+[apache-modsecurity]
+
+enabled = true
+
+[apache-shellshock]
+
+enabled = true
+([рис. @fig-007]).
+
+![Включение защиты HTTP](image/7.png){#fig-007 width=70%}
+
+Перезапустим fail2ban
+
+systemctl restart fail2ban
+([рис. @fig-008]).
+
+![Перезапуск fail2ban](image/8.png){#fig-008 width=70%}
+
+Посмотрим журнал событий:
+
+tail -f /var/log/fail2ban.log
+([рис. @fig-009]).
+
+![Просмотр журнала событий](image/9.png){#fig-009 width=70%}
+
+В файле /etc/fail2ban/jail.d/customisation.local включим защиту почты:
+
+#
+
+# Mail servers
+
+#
+
+[postfix]
+
+enabled = true
+
+[postfix-rbl]
+
+enabled = true
+
+[dovecot]
+
+enabled = true
+
+[postfix-sasl]
+
+enabled = true
+([рис. @fig-010]).
+
+![Включение защиты почты](image/10.png){#fig-010 width=70%}
+
+Перезапустим fail2ban:
+
+systemctl restart fail2ban
+([рис. @fig-011]).
+
+![Перезапуск fail2ban](image/11.png){#fig-011 width=70%}
+
+Посмотрим журнал событий:
+
+tail -f /var/log/fail2ban.log
+([рис. @fig-012]).
+
+![Просмотр журнала событий](image/12.png){#fig-012 width=70%}
+
+На сервере посмотрим статус fail2ban:
+
+fail2ban-client status
+
+Посмотрим статус защиты SSH в fail2ban:
+
+fail2ban-client status sshd
+
+Установим максимальное количество ошибок для SSH, равное 2:
+
+fail2ban-client set sshd maxretry 2
+([рис. @fig-013]).
+
+![Просмотр статуса fail2ban, статуса защиты SSH и установка максимального количества ошибок для SSH](image/13.png){#fig-013 width=70%}
+
+С клиента попытаемся зайти по SSH на сервер с неправильным паролем.
+([рис. @fig-014]).
+
+![Попытка зайти на сервер по SSH с клиента с неверным паролем](image/14.png){#fig-014 width=70%}
+
+На сервере посмотрим статус защиты SSH:
+
+fail2ban-client status sshd
+
+Убедились, что произошла блокировка адреса клиента
+([рис. @fig-015]).
+
+![Просмотр статуса защиты SSH на сервере, убедились в блокировке адреса клиента](image/15.png){#fig-015 width=70%}
+
+Разблокируем IP-адрес клиента:
+
+fail2ban-client set sshd unbanip <ip-адрес клиента>
+
+Вновь посмотрим статус защиты SSH:
+
+fail2ban-client status sshd
+
+Убедились, что блокировка клиента снята.
+([рис. @fig-016]).
+
+![Разблокировка адреса клиента и просмотр статуса защиты SSH](image/16.png){#fig-016 width=70%}
+
+На сервере внесем изменение в конфигурационный файл
+/etc/fail2ban/jail.d/customisation.local, добавив в раздел по умолчанию
+игнорирование адреса клиента:
+
+[DEFAULT]
+
+bantime = 3600
+
+ignoreip = 127.0.0.1/8 <ip-адрес клиента>
+
+(вместо <ip-адрес клиента> укажием конкретный адрес)
+([рис. @fig-017]).
+
+![Внесение изменентй в конфигурационный файл, добавление раздела игнорирования адреса клиента](image/17.png){#fig-017 width=70%}
+
+Перезапустим fail2ban.
+
+Посмотрим журнал событий:
+
+tail -f /var/log/fail2ban.log
+([рис. @fig-018]).
+
+![Перезапуск fail2ban, просмотр журнала событий](image/18.png){#fig-018 width=70%}
+
+Вновь попытаемся войти с клиента на сервер с неправильным паролем
+([рис. @fig-019]).
+
+![Попытка входа на сервер с неправильным паролем](image/19.png){#fig-019 width=70%}
+
+Просмотр статуса защиты SSH
+([рис. @fig-020]).
+
+![Просмотр статуса защиты SSH](image/20.png){#fig-020 width=70%}
+
+На виртуальной машине server перейдем в каталог для внесения изменений
+в настройки внутреннего окружения /vagrant/provision/server/, создадим в нём
+каталог protect, в который поместим в соответствующие подкаталоги конфигурационные файлы:
+
+cd /vagrant/provision/server
+
+mkdir -p /vagrant/provision/server/protect/etc/fail2ban/jail.d
+
+cp -R /etc/fail2ban/jail.d/customisation.local /vagrant/provision/server/protect/etc/fail2ban/jail.d/
+
+В каталоге /vagrant/provision/server создадим исполняемый файл protect.sh:
+
+cd /vagrant/provision/server
+
+touch protect.sh
+
+chmod +x protect.sh
+([рис. @fig-021]).
+
+![Внесение изменений в настройки внутреннего окружения виртуальной машины сервер](image/21.png){#fig-021 width=70%}
+
+Открыв его на редактирование, пропишем в нём следующий скрипт:
+
+#!/bin/bash
+
+echo "Provisioning script $0"
+
+echo "Install needed packages"
+
+dnf -y install fail2ban
+
+echo "Copy configuration files"
+
+cp -R /vagrant/provision/server/protect/etc/* /etc
+
+restorecon -vR /etc
+
+echo "Start fail2ban service"
+
+systemctl enable fail2ban
+
+systemctl start fail2ban
+([рис. @fig-022]).
+
+![Скрипт файла protect.sh на сервере](image/22.png){#fig-022 width=70%}
+
+Для отработки созданного скрипта во время загрузки виртуальной машины server
+в конфигурационном файле Vagrantfile необходимо добавить в соответствующем
+разделе конфигураций для сервера:
+
+server.vm.provision "server protect",
+
+type: "shell",
+
+preserve_order: true,
+
+path: "provision/server/protect.sh"
+([рис. @fig-023]).
+
+![Скрипт файла Vagrantfile в разделе конфигураций сервера](image/23.png){#fig-023 width=70%}
+
+# Контрольные вопросы
+
+1. Поясните принцип работы Fail2ban. - Fail2ban работает по принципу мониторинга логов служб (SSH, веб-сервер, почта и др.) с помощью регулярных выражений. При обнаружении множественных неудачных попыток аутентификации или других атак с одного IP-адреса в заданный промежуток времени, Fail2ban добавляет правило в фаервол (iptables/nftables) для блокировки этого адреса на указанный срок.
+
+2. Настройки какого файла более приоритетны: jail.conf или jail.local? - Настройки в jail.local имеют более высокий приоритет и переопределяют настройки из jail.conf. Рекомендуется вносить изменения только в jail.local или файлы в директории jail.d/, чтобы сохранить настройки при обновлении пакета.
+
+3. Как настроить оповещение администратора при срабатывании Fail2ban? - Необходимо настроить параметры action в конфигурации jail, используя действия с отправкой email (например, action_mw или action_mwl). Также нужно указать получателя в параметре destemail и настроить отправку почты через mta (обычно sendmail).
+
+4. Поясните построчно настройки по умолчанию в конфигурационном файле /etc/fail2ban/jail.conf, относящиеся к веб-службе.
+
+[apache-auth]
+
+enabled = false        # Фильтр выключен по умолчанию
+
+port = http,https      # Мониторит HTTP и HTTPS порты
+
+filter = apache-auth   # Использует фильтр apache-auth
+
+logpath = /var/log/apache2/*error.log  # Путь к логам ошибок Apache
+
+maxretry = 6           # Максимум 6 попыток до блокировки
+
+5. Поясните построчно настройки по умолчанию в конфигурационном файле /etc/fail2ban/jail.conf, относящиеся к почтовой службе.
+
+[dovecot]
+
+enabled = false        # Фильтр выключен по умолчанию
+
+port = smtp,ssmtp,submission,imap2,imap3,imaps,pop3,pop3s  # Все почтовые порты
+
+filter = dovecot       # Использует фильтр dovecot
+
+logpath = /var/log/mail.log  # Путь к логу почтового сервера
+
+maxretry = 5           # 5 неудачных попыток до блокировки
+
+6. Какие действия может выполнять Fail2ban при обнаружении атакующего IP-адреса? Где можно посмотреть описание действий для последующего использования в настройках Fail2ban? - Fail2ban может: блокировать IP в фаерволе, отправлять email уведомления, выполнять пользовательские команды. Описание всех доступных действий находится в файлах /etc/fail2ban/action.d/*.conf и можно посмотреть командой fail2ban-client -h.
+
+7. Как получить список действующих правил Fail2ban? - Командой fail2ban-client status или для конкретного jail: fail2ban-client status <jail-name>. Также можно посмотреть правила в фаерволе: iptables -L или nft list ruleset.
+
+8. Как получить статистику заблокированных Fail2ban адресов? - Командой fail2ban-client status <jail-name> покажет количество заблокированных IP. Подробную статистику можно найти в логах Fail2ban: /var/log/fail2ban.log.
+
+9. Как разблокировать IP-адрес? - Командой fail2ban-client set <jail-name> unbanip <IP-address> или удалением правила из фаервола вручную: iptables -D fail2ban-<jail-name> -s <IP> -j DROP.
+
+# Выводы
+
+Я приобрел навыки работы с программным средством Fail2ban для обеспечения базовой защиты от атак типа «brute force».
